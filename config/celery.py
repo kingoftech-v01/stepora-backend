@@ -209,6 +209,10 @@ app.conf.task_routes = {
     "apps.subscriptions.tasks.*": {"queue": "notifications"},
     "apps.ai.tasks.*": {"queue": "integrations"},
     "apps.users.tasks.*": {"queue": "notifications"},
+    "apps.plans.tasks.*": {"queue": "dreams"},
+    "apps.gamification.tasks.*": {"queue": "notifications"},
+    "apps.friends.tasks.*": {"queue": "social"},
+    "apps.referrals.tasks.*": {"queue": "notifications"},
     "integrations.*": {"queue": "integrations"},
 }
 

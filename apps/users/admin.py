@@ -150,7 +150,7 @@ class UserAdmin(BaseUserAdmin):
     )
 
 
-@admin.register(GamificationProfile)
+# GamificationProfile admin moved to apps.gamification.admin
 class GamificationProfileAdmin(admin.ModelAdmin):
     """Admin interface for Gamification profiles."""
 
@@ -186,7 +186,7 @@ class EmailChangeRequestAdmin(admin.ModelAdmin):
     raw_id_fields = ["user"]
 
 
-@admin.register(Achievement)
+# Achievement admin moved to apps.gamification.admin
 class AchievementAdmin(admin.ModelAdmin):
     """Admin interface for Achievement model."""
 
@@ -205,7 +205,7 @@ class AchievementAdmin(admin.ModelAdmin):
     readonly_fields = ["created_at"]
 
 
-@admin.register(UserAchievement)
+# UserAchievement admin moved to apps.gamification.admin
 class UserAchievementAdmin(admin.ModelAdmin):
     """Admin interface for UserAchievement model."""
 
@@ -216,7 +216,7 @@ class UserAchievementAdmin(admin.ModelAdmin):
     raw_id_fields = ["user", "achievement"]
 
 
-@admin.register(DailyActivity)
+# DailyActivity admin moved to apps.gamification.admin
 class DailyActivityAdmin(admin.ModelAdmin):
     """Admin interface for DailyActivity model."""
 

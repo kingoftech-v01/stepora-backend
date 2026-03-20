@@ -25,23 +25,6 @@ from .models import (
 )
 
 
-class GoalInline(admin.TabularInline):
-    """Inline admin for Goals within Dream."""
-
-    model = Goal
-    extra = 0
-    fields = ["title", "order", "status", "progress_percentage"]
-    readonly_fields = ["progress_percentage"]
-
-
-class ObstacleInline(admin.TabularInline):
-    """Inline admin for Obstacles within Dream."""
-
-    model = Obstacle
-    extra = 0
-    fields = ["title", "obstacle_type", "status"]
-
-
 @admin.register(Dream)
 class DreamAdmin(admin.ModelAdmin):
     """Admin interface for Dream model."""
@@ -60,7 +43,7 @@ class DreamAdmin(admin.ModelAdmin):
     ordering = ["-created_at"]
     readonly_fields = ["progress_percentage", "created_at", "updated_at"]
 
-    inlines = [GoalInline, ObstacleInline]
+    inlines = []  # GoalInline, ObstacleInline moved to apps.plans.admin
 
     fieldsets = (
         (
@@ -88,7 +71,6 @@ class TaskInline(admin.TabularInline):
     fields = ["title", "order", "status", "scheduled_date", "duration_mins"]
 
 
-@admin.register(Goal)
 class GoalAdmin(admin.ModelAdmin):
     """Admin interface for Goal model."""
 
@@ -132,7 +114,6 @@ class GoalAdmin(admin.ModelAdmin):
     )
 
 
-@admin.register(Task)
 class TaskAdmin(admin.ModelAdmin):
     """Admin interface for Task model."""
 
@@ -171,7 +152,6 @@ class TaskAdmin(admin.ModelAdmin):
     )
 
 
-@admin.register(Obstacle)
 class ObstacleAdmin(admin.ModelAdmin):
     """Admin interface for Obstacle model."""
 
@@ -182,7 +162,6 @@ class ObstacleAdmin(admin.ModelAdmin):
     raw_id_fields = ["dream", "milestone", "goal"]
 
 
-@admin.register(DreamMilestone)
 class DreamMilestoneAdmin(admin.ModelAdmin):
     """Admin interface for DreamMilestone model."""
 
@@ -242,7 +221,6 @@ class SharedDreamAdmin(admin.ModelAdmin):
     raw_id_fields = ["dream", "shared_by", "shared_with"]
 
 
-@admin.register(DreamProgressSnapshot)
 class DreamProgressSnapshotAdmin(admin.ModelAdmin):
     """Admin interface for DreamProgressSnapshot model."""
 
@@ -264,7 +242,6 @@ class VisionBoardImageAdmin(admin.ModelAdmin):
     raw_id_fields = ["dream"]
 
 
-@admin.register(PlanCheckIn)
 class PlanCheckInAdmin(admin.ModelAdmin):
     """Admin interface for PlanCheckIn model."""
 
@@ -283,7 +260,6 @@ class PlanCheckInAdmin(admin.ModelAdmin):
     raw_id_fields = ["dream"]
 
 
-@admin.register(CalibrationResponse)
 class CalibrationResponseAdmin(admin.ModelAdmin):
     """Admin interface for CalibrationResponse model."""
 
@@ -316,7 +292,6 @@ class DreamTaggingAdmin(admin.ModelAdmin):
     raw_id_fields = ["dream", "tag"]
 
 
-@admin.register(FocusSession)
 class FocusSessionAdmin(admin.ModelAdmin):
     """Admin interface for FocusSession model."""
 

@@ -3289,3 +3289,161 @@ class UserViewSet(viewsets.ModelViewSet):
             }
 
         return Response(result)
+
+    # ================================================================
+    # Streaks & Habit Chains
+    # ================================================================
+
+    @extend_schema(
+        summary="Get streak details",
+        description="Return detailed streak data for the streak widget.",
+        responses={200: dict},
+        tags=["Streaks"],
+    )
+    @action(detail=False, methods=["get"], url_path="streak-details")
+    def streak_details(self, request):
+        """Return detailed streak data for the streak widget."""
+        from datetime import date
+        from datetime import timedelta as td
+
+        user = request.user
+        today = date.today()
+
+        # Fetch last 14 days of DailyActivity
+        start_date = today - td(days=13)
+        activities = DailyActivity.objects.filter(
+            user=user, date__gte=start_date
+        ).order_by("date")
+        activity_map = {a.date: a for a in activities}
+
+        streak_history = []
+        for i in range(14):
+            d = start_date + td(days=i)
+            a = activity_map.get(d)
+            streak_history.append(1 if (a and a.tasks_completed > 0) else 0)
+
+        # Calculate longest streak from all DailyActivity records
+        all_activities = (
+            DailyActivity.objects.filter(user=user, tasks_completed__gt=0)
+            .order_by("date")
+            .values_list("date", flat=True)
+        )
+        longest_streak = 0
+        current_run = 0
+        prev_date = None
+        for d in all_activities:
+            if prev_date is not None and (d - prev_date).days == 1:
+                current_run += 1
+            else:
+                current_run = 1
+            if current_run > longest_streak:
+                longest_streak = current_run
+            prev_date = d
+
+        # Streak freeze from GamificationProfile (streak_jokers)
+        profile, _ = GamificationProfile.objects.get_or_create(user=user)
+        freeze_count = profile.streak_jokers
+        streak_frozen = False
+        yesterday = today - td(days=1)
+        yesterday_activity = activity_map.get(yesterday)
+        if user.streak_days > 0 and (
+            not yesterday_activity or yesterday_activity.tasks_completed == 0
+        ):
+            streak_frozen = True
+
+        return Response(
+            {
+                "current_streak": user.streak_days,
+                "longest_streak": max(longest_streak, user.streak_days),
+                "streak_history": streak_history,
+                "streak_frozen": streak_frozen,
+                "freeze_count": freeze_count,
+                "freeze_available": freeze_count > 0,
+            }
+        )
+
+    @extend_schema(
+        summary="Get streak summary",
+        description=(
+            "Return current streak, longest streak, XP multiplier, "
+            "next milestone, and milestone list."
+        ),
+        responses={200: dict},
+        tags=["Streaks"],
+    )
+    @action(detail=False, methods=["get"], url_path="streaks")
+    def streaks(self, request):
+        """Return comprehensive streak summary for the current user."""
+        from .streak_service import StreakService
+
+        data = StreakService.get_streak_summary(request.user)
+
+        # Also include the 14-day history for backward compat
+        from datetime import date
+        from datetime import timedelta as td
+
+        user = request.user
+        today = date.today()
+        start_date = today - td(days=13)
+        activities = DailyActivity.objects.filter(
+            user=user, date__gte=start_date
+        ).order_by("date")
+        activity_map = {a.date: a for a in activities}
+
+        streak_history = []
+        for i in range(14):
+            d = start_date + td(days=i)
+            a = activity_map.get(d)
+            streak_history.append(1 if (a and a.tasks_completed > 0) else 0)
+
+        # Freeze info
+        profile, _ = GamificationProfile.objects.get_or_create(user=user)
+        data["streak_history"] = streak_history
+        data["freeze_count"] = profile.streak_jokers
+        data["freeze_available"] = profile.streak_jokers > 0
+
+        return Response(data)
+
+    @extend_schema(
+        summary="Get streak calendar heatmap",
+        description=(
+            "Return daily activity data for the last 365 days as a heatmap."
+        ),
+        responses={200: dict},
+        tags=["Streaks"],
+    )
+    @action(detail=False, methods=["get"], url_path="streaks/calendar")
+    def streaks_calendar(self, request):
+        """Return 365-day heatmap data for the GitHub-style calendar."""
+        from .streak_service import StreakService
+
+        days_param = request.query_params.get("days", "365")
+        try:
+            days = min(int(days_param), 365)
+        except (ValueError, TypeError):
+            days = 365
+
+        heatmap = StreakService.get_calendar_heatmap(request.user, days=days)
+        return Response({"heatmap": heatmap, "total_days": len(heatmap)})
+
+    @extend_schema(
+        summary="Use a streak freeze",
+        description=(
+            "Activate a streak freeze for today (premium only, max 1/week)."
+        ),
+        responses={
+            200: dict,
+            400: OpenApiResponse(description="Freeze not available."),
+            403: OpenApiResponse(description="Premium required."),
+        },
+        tags=["Streaks"],
+    )
+    @action(detail=False, methods=["post"], url_path="streaks/freeze")
+    def streaks_freeze(self, request):
+        """Use a streak freeze to protect the current streak."""
+        from .streak_service import StreakService
+
+        result = StreakService.use_streak_freeze(request.user)
+        if result["success"]:
+            return Response(result)
+        return Response(result, status=status.HTTP_400_BAD_REQUEST)

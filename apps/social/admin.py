@@ -29,7 +29,6 @@ from .models import (
 )
 
 
-@admin.register(Friendship)
 class FriendshipAdmin(admin.ModelAdmin):
     """Admin interface for Friendship model."""
 
@@ -55,7 +54,6 @@ class FriendshipAdmin(admin.ModelAdmin):
     )
 
 
-@admin.register(UserFollow)
 class UserFollowAdmin(admin.ModelAdmin):
     """Admin interface for UserFollow model."""
 
@@ -108,7 +106,6 @@ class ActivityFeedItemAdmin(admin.ModelAdmin):
     content_preview.short_description = "Content"
 
 
-@admin.register(BlockedUser)
 class BlockedUserAdmin(admin.ModelAdmin):
     """Admin interface for BlockedUser model."""
 
@@ -132,7 +129,6 @@ class BlockedUserAdmin(admin.ModelAdmin):
     reason_preview.short_description = "Reason"
 
 
-@admin.register(ReportedUser)
 class ReportedUserAdmin(admin.ModelAdmin):
     """Admin interface for ReportedUser model."""
 

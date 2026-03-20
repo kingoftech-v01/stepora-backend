@@ -4148,6 +4148,142 @@ class TaskViewSet(viewsets.ModelViewSet):
             }
         )
 
+    # ================================================================
+    # Bulk Task Operations
+    # ================================================================
+
+    @extend_schema(
+        summary="Bulk complete tasks",
+        description="Mark multiple tasks as completed in one request. Body: { task_ids: [uuid, ...] }",
+        tags=["Tasks"],
+        responses={
+            200: OpenApiResponse(description="Tasks completed."),
+            400: OpenApiResponse(description="Missing or empty task_ids."),
+        },
+    )
+    @action(detail=False, methods=["post"], url_path="bulk-complete")
+    def bulk_complete(self, request):
+        """Mark multiple tasks as completed at once."""
+        task_ids = request.data.get("task_ids", [])
+        if not task_ids or not isinstance(task_ids, list):
+            return Response(
+                {"error": _("task_ids list is required.")},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        tasks = Task.objects.filter(
+            id__in=task_ids,
+            goal__dream__user=request.user,
+            status="pending",
+        )
+        completed_count = tasks.update(
+            status="completed",
+            completed_at=timezone.now(),
+        )
+
+        # Update dream progress for affected dreams
+        dream_ids = set(
+            Task.objects.filter(id__in=task_ids)
+            .values_list("goal__dream_id", flat=True)
+            .distinct()
+        )
+        for dream_id in dream_ids:
+            try:
+                dream = Dream.objects.get(id=dream_id)
+                dream.update_progress()
+            except Dream.DoesNotExist:
+                pass
+
+        return Response(
+            {
+                "completed_count": completed_count,
+                "task_ids": task_ids,
+            }
+        )
+
+    @extend_schema(
+        summary="Bulk delete tasks",
+        description="Delete multiple tasks in one request. Body: { task_ids: [uuid, ...] }",
+        tags=["Tasks"],
+        responses={
+            200: OpenApiResponse(description="Tasks deleted."),
+            400: OpenApiResponse(description="Missing or empty task_ids."),
+        },
+    )
+    @action(detail=False, methods=["post"], url_path="bulk-delete")
+    def bulk_delete(self, request):
+        """Delete multiple tasks at once."""
+        task_ids = request.data.get("task_ids", [])
+        if not task_ids or not isinstance(task_ids, list):
+            return Response(
+                {"error": _("task_ids list is required.")},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        tasks = Task.objects.filter(
+            id__in=task_ids,
+            goal__dream__user=request.user,
+        )
+        deleted_count = tasks.count()
+        tasks.delete()
+
+        return Response(
+            {
+                "deleted_count": deleted_count,
+                "task_ids": task_ids,
+            }
+        )
+
+    @extend_schema(
+        summary="Bulk update task status",
+        description=(
+            "Update status for multiple tasks. "
+            "Body: { task_ids: [uuid, ...], status: 'pending'|'completed'|'skipped' }"
+        ),
+        tags=["Tasks"],
+        responses={
+            200: OpenApiResponse(description="Tasks updated."),
+            400: OpenApiResponse(description="Validation error."),
+        },
+    )
+    @action(detail=False, methods=["post"], url_path="bulk-status")
+    def bulk_status(self, request):
+        """Update status for multiple tasks at once."""
+        task_ids = request.data.get("task_ids", [])
+        new_status = request.data.get("status", "")
+
+        if not task_ids or not isinstance(task_ids, list):
+            return Response(
+                {"error": _("task_ids list is required.")},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        valid_statuses = ["pending", "completed", "skipped"]
+        if new_status not in valid_statuses:
+            return Response(
+                {"error": _("status must be one of: %(statuses)s.") % {"statuses": ", ".join(valid_statuses)}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        update_fields = {"status": new_status}
+        if new_status == "completed":
+            update_fields["completed_at"] = timezone.now()
+        elif new_status == "pending":
+            update_fields["completed_at"] = None
+
+        updated_count = Task.objects.filter(
+            id__in=task_ids,
+            goal__dream__user=request.user,
+        ).update(**update_fields)
+
+        return Response(
+            {
+                "updated_count": updated_count,
+                "new_status": new_status,
+                "task_ids": task_ids,
+            }
+        )
+
 
 @extend_schema_view(
     list=extend_schema(

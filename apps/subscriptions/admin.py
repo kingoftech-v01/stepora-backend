@@ -204,7 +204,6 @@ class SubscriptionAdmin(admin.ModelAdmin):
     )
 
 
-@admin.register(Referral)
 class ReferralAdmin(admin.ModelAdmin):
     """Admin interface for Referral model."""
 

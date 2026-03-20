@@ -141,6 +141,20 @@ def hard_delete_expired_accounts():
     return {"deleted": count, "failed": failed_ids}
 
 
+@shared_task(name="apps.users.tasks.check_broken_streaks")
+def check_broken_streaks():
+    """
+    Reset broken streaks and notify at-risk users.
+
+    Runs daily at midnight UTC via Celery Beat.
+    """
+    from .streak_service import StreakService
+
+    result = StreakService.reset_broken_streaks()
+    logger.info("Broken streak check: %s", result)
+    return result
+
+
 @shared_task(name="apps.users.tasks.generate_weekly_reports")
 def generate_weekly_reports():
     """
