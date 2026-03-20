@@ -1074,3 +1074,146 @@ class TestSerializers:
         )
         assert not serializer.is_valid()
         assert "plan_slug" in serializer.errors
+
+
+# -------------------------------------------------------------------
+# Referral Tests
+# -------------------------------------------------------------------
+
+
+class TestReferralCode:
+    """Test ReferralCode model."""
+
+    def test_generate_code_format(self, user):
+        """Test referral code format is DP-REF-XXXXXXXX."""
+        from apps.subscriptions.models import ReferralCode
+
+        code = ReferralCode.generate_code(user)
+        assert code.startswith("DP-REF-")
+        assert len(code) == 15  # DP-REF- (7) + 8 hex chars
+
+    def test_get_or_create_for_user(self, user):
+        """Test get_or_create returns consistent code."""
+        from apps.subscriptions.models import ReferralCode
+
+        code1 = ReferralCode.get_or_create_for_user(user)
+        code2 = ReferralCode.get_or_create_for_user(user)
+        assert code1.code == code2.code
+        assert code1.pk == code2.pk
+
+
+class TestReferralModel:
+    """Test Referral model methods."""
+
+    def test_resolve_referrer(self, user):
+        """Test resolve_referrer finds user from code."""
+        from apps.subscriptions.models import Referral
+
+        code = Referral.get_referral_code(user)
+        found = Referral.resolve_referrer(code)
+        assert found is not None
+        assert found.id == user.id
+
+    def test_resolve_referrer_invalid_code(self):
+        """Test resolve_referrer returns None for invalid code."""
+        from apps.subscriptions.models import Referral
+
+        assert Referral.resolve_referrer("INVALID") is None
+        assert Referral.resolve_referrer("") is None
+        assert Referral.resolve_referrer(None) is None
+
+    def test_tier_progress_empty(self, user):
+        """Test tier_progress returns correct defaults with no referrals."""
+        from apps.subscriptions.models import Referral
+
+        progress = Referral.get_tier_progress(user)
+        assert progress["total_referrals"] == 0
+        assert progress["completed_referrals"] == 0
+        assert progress["current_tier"] is None
+        assert progress["next_tier"]["name"] == "bronze"
+
+    def test_get_current_tier(self):
+        """Test tier calculation for various referral counts."""
+        from apps.subscriptions.models import Referral
+
+        assert Referral.get_current_tier(0) is None
+        assert Referral.get_current_tier(1) == "bronze"
+        assert Referral.get_current_tier(5) == "silver"
+        assert Referral.get_current_tier(10) == "gold"
+        assert Referral.get_current_tier(25) == "diamond"
+
+    def test_get_next_tier(self):
+        """Test next tier info."""
+        from apps.subscriptions.models import Referral
+
+        next_tier = Referral.get_next_tier(0)
+        assert next_tier["name"] == "bronze"
+        assert next_tier["threshold"] == 1
+
+        next_tier = Referral.get_next_tier(1)
+        assert next_tier["name"] == "silver"
+
+        assert Referral.get_next_tier(25) is None  # no tier after diamond
+
+
+class TestReferralEndpoints:
+    """Test referral API endpoints."""
+
+    def test_get_referral_info(self, authenticated_client):
+        """Test GET /api/subscriptions/referral/ returns code and stats."""
+        response = authenticated_client.get("/api/subscriptions/referral/")
+        assert response.status_code == status.HTTP_200_OK
+        assert "referral_code" in response.data
+        assert "share_link" in response.data
+        assert "total_referrals" in response.data
+        assert "tiers" in response.data
+
+    def test_apply_referral_code(self, user, second_user):
+        """Test POST /api/subscriptions/referral/ with valid code."""
+        from apps.subscriptions.models import Referral
+
+        code = Referral.get_referral_code(user)
+        client = APIClient()
+        client.force_authenticate(user=second_user)
+        response = client.post(
+            "/api/subscriptions/referral/",
+            {"referral_code": code},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_200_OK
+        assert Referral.objects.filter(referrer=user, referred=second_user).exists()
+
+    def test_apply_own_referral_code_rejected(self, authenticated_client, user):
+        """Test POST /api/subscriptions/referral/ rejects self-referral."""
+        from apps.subscriptions.models import Referral
+
+        code = Referral.get_referral_code(user)
+        response = authenticated_client.post(
+            "/api/subscriptions/referral/",
+            {"referral_code": code},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_apply_invalid_code_rejected(self, authenticated_client):
+        """Test POST /api/subscriptions/referral/ rejects invalid code."""
+        response = authenticated_client.post(
+            "/api/subscriptions/referral/",
+            {"referral_code": "INVALID"},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_referral_share(self, authenticated_client):
+        """Test POST /api/subscriptions/referral/share/ returns share data."""
+        response = authenticated_client.post("/api/subscriptions/referral/share/")
+        assert response.status_code == status.HTTP_200_OK
+        assert "share_link" in response.data
+        assert "share_message" in response.data
+
+    def test_referral_history_empty(self, authenticated_client):
+        """Test GET /api/subscriptions/referral/history/ with no referrals."""
+        response = authenticated_client.get("/api/subscriptions/referral/history/")
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["referrals"] == []
+        assert response.data["rewards"] == []

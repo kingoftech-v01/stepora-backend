@@ -179,6 +179,11 @@ LOCALE_PATHS = [
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
+# WhiteNoise: cache non-hashed static files for 1 hour.
+# Hashed files (via CompressedManifestStaticFilesStorage) automatically get
+# Cache-Control: max-age=315360000, public, immutable.
+WHITENOISE_MAX_AGE = 3600  # 1 hour for non-hashed files
+
 # Media files
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "mediafiles"

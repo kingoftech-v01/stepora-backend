@@ -484,7 +484,12 @@ class TestValidateUrlNoSsrf:
 
 
 class TestOriginValidationMiddleware:
-    """Tests for OriginValidationMiddleware."""
+    """Tests for OriginValidationMiddleware.
+
+    The middleware only validates Origin/Referer on mutating methods
+    (POST, PUT, PATCH, DELETE).  Safe methods (GET, HEAD, OPTIONS) are
+    always allowed through without origin checks.
+    """
 
     def _make_middleware(self):
         from core.middleware import OriginValidationMiddleware
@@ -493,10 +498,38 @@ class TestOriginValidationMiddleware:
             get_response=lambda req: HttpResponse("OK")
         )
 
+    # ── Safe methods pass without any origin ──────────────────────────
+
+    def test_get_without_origin_passes(self):
+        """GET requests should pass even without Origin/Referer."""
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.get("/api/test/", REMOTE_ADDR="8.8.8.8")
+        response = middleware(request)
+        assert response.status_code == 200
+
+    def test_head_without_origin_passes(self):
+        """HEAD requests should pass even without Origin/Referer."""
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.head("/api/test/", REMOTE_ADDR="8.8.8.8")
+        response = middleware(request)
+        assert response.status_code == 200
+
+    def test_options_without_origin_passes(self):
+        """OPTIONS requests should pass even without Origin/Referer."""
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.options("/api/test/", REMOTE_ADDR="8.8.8.8")
+        response = middleware(request)
+        assert response.status_code == 200
+
+    # ── Exempt paths pass for mutating methods ────────────────────────
+
     def test_allows_health_check(self):
         middleware = self._make_middleware()
         factory = RequestFactory()
-        request = factory.get("/health/")
+        request = factory.post("/health/", REMOTE_ADDR="8.8.8.8")
         response = middleware(request)
         assert response.status_code == 200
 
@@ -507,77 +540,57 @@ class TestOriginValidationMiddleware:
         response = middleware(request)
         assert response.status_code == 200
 
-    def test_allows_native_platform(self):
-        middleware = self._make_middleware()
-        factory = RequestFactory()
-        request = factory.get("/api/test/", HTTP_X_CLIENT_PLATFORM="native")
-        response = middleware(request)
-        assert response.status_code == 200
+    # ── Native platform exemption ─────────────────────────────────────
 
-    def test_allows_ios_platform(self):
+    def test_allows_native_platform_post(self):
         middleware = self._make_middleware()
         factory = RequestFactory()
-        request = factory.get("/api/test/", HTTP_X_CLIENT_PLATFORM="ios")
-        response = middleware(request)
-        assert response.status_code == 200
-
-    def test_allows_localhost_origin(self):
-        middleware = self._make_middleware()
-        factory = RequestFactory()
-        request = factory.get(
-            "/api/test/",
-            HTTP_ORIGIN="http://localhost:8100",
+        request = factory.post(
+            "/api/test/", HTTP_X_CLIENT_PLATFORM="native", REMOTE_ADDR="8.8.8.8"
         )
         response = middleware(request)
         assert response.status_code == 200
 
-    def test_allows_internal_ip(self):
+    def test_allows_ios_platform_post(self):
         middleware = self._make_middleware()
         factory = RequestFactory()
-        request = factory.get("/api/test/", REMOTE_ADDR="127.0.0.1")
+        request = factory.post(
+            "/api/test/", HTTP_X_CLIENT_PLATFORM="ios", REMOTE_ADDR="8.8.8.8"
+        )
         response = middleware(request)
         assert response.status_code == 200
 
-    def test_allows_alb_ip(self):
+    def test_allows_capacitor_platform_post(self):
         middleware = self._make_middleware()
         factory = RequestFactory()
-        request = factory.get("/api/test/", REMOTE_ADDR="10.0.1.50")
+        request = factory.post(
+            "/api/test/", HTTP_X_CLIENT_PLATFORM="capacitor", REMOTE_ADDR="8.8.8.8"
+        )
         response = middleware(request)
         assert response.status_code == 200
 
-    def test_blocks_unknown_origin(self):
-        middleware = self._make_middleware()
-        factory = RequestFactory()
-        request = factory.get(
-            "/api/test/",
-            HTTP_ORIGIN="https://evil.com",
-            REMOTE_ADDR="8.8.8.8",
-        )
-        response = middleware(request)
-        assert response.status_code == 403
+    # ── Internal IP exemption ─────────────────────────────────────────
 
-    def test_blocks_unknown_referer(self):
+    def test_allows_internal_ip_post(self):
         middleware = self._make_middleware()
         factory = RequestFactory()
-        request = factory.get(
-            "/api/test/",
-            HTTP_REFERER="https://evil.com/page",
-            REMOTE_ADDR="8.8.8.8",
-        )
+        request = factory.post("/api/test/", REMOTE_ADDR="127.0.0.1")
         response = middleware(request)
-        assert response.status_code == 403
+        assert response.status_code == 200
 
-    def test_blocks_no_origin_no_referer(self):
+    def test_allows_alb_ip_post(self):
         middleware = self._make_middleware()
         factory = RequestFactory()
-        request = factory.get("/api/test/", REMOTE_ADDR="8.8.8.8")
+        request = factory.post("/api/test/", REMOTE_ADDR="10.0.1.50")
         response = middleware(request)
-        assert response.status_code == 403
+        assert response.status_code == 200
 
-    def test_allows_stepora_origin(self):
+    # ── Valid origins on mutating methods ──────────────────────────────
+
+    def test_post_with_valid_stepora_origin(self):
         middleware = self._make_middleware()
         factory = RequestFactory()
-        request = factory.get(
+        request = factory.post(
             "/api/test/",
             HTTP_ORIGIN="https://stepora.app",
             REMOTE_ADDR="8.8.8.8",
@@ -585,10 +598,10 @@ class TestOriginValidationMiddleware:
         response = middleware(request)
         assert response.status_code == 200
 
-    def test_allows_api_stepora_origin(self):
+    def test_post_with_valid_api_stepora_origin(self):
         middleware = self._make_middleware()
         factory = RequestFactory()
-        request = factory.get(
+        request = factory.post(
             "/api/test/",
             HTTP_ORIGIN="https://api.stepora.app",
             REMOTE_ADDR="8.8.8.8",
@@ -596,16 +609,182 @@ class TestOriginValidationMiddleware:
         response = middleware(request)
         assert response.status_code == 200
 
-    def test_allows_preprod_origin(self):
+    def test_post_with_valid_preprod_origin(self):
         middleware = self._make_middleware()
         factory = RequestFactory()
-        request = factory.get(
+        request = factory.post(
             "/api/test/",
             HTTP_ORIGIN="https://dp.jhpetitfrere.com",
             REMOTE_ADDR="8.8.8.8",
         )
         response = middleware(request)
         assert response.status_code == 200
+
+    def test_post_with_valid_localhost_origin(self):
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.post(
+            "/api/test/",
+            HTTP_ORIGIN="http://localhost:8100",
+            REMOTE_ADDR="8.8.8.8",
+        )
+        response = middleware(request)
+        assert response.status_code == 200
+
+    def test_patch_with_valid_origin(self):
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.patch(
+            "/api/test/",
+            HTTP_ORIGIN="https://stepora.app",
+            REMOTE_ADDR="8.8.8.8",
+        )
+        response = middleware(request)
+        assert response.status_code == 200
+
+    def test_post_with_valid_referer(self):
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.post(
+            "/api/test/",
+            HTTP_REFERER="https://stepora.app/dashboard",
+            REMOTE_ADDR="8.8.8.8",
+        )
+        response = middleware(request)
+        assert response.status_code == 200
+
+    # ── Blocked: invalid origin on mutating methods ───────────────────
+
+    def test_post_blocks_unknown_origin(self):
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.post(
+            "/api/test/",
+            HTTP_ORIGIN="https://evil.com",
+            REMOTE_ADDR="8.8.8.8",
+        )
+        response = middleware(request)
+        assert response.status_code == 403
+
+    def test_put_blocks_unknown_origin(self):
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.put(
+            "/api/test/",
+            HTTP_ORIGIN="https://evil.com",
+            REMOTE_ADDR="8.8.8.8",
+        )
+        response = middleware(request)
+        assert response.status_code == 403
+
+    def test_delete_blocks_no_origin_no_referer(self):
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.delete("/api/test/", REMOTE_ADDR="8.8.8.8")
+        response = middleware(request)
+        assert response.status_code == 403
+
+    def test_post_blocks_no_origin_no_referer(self):
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.post("/api/test/", REMOTE_ADDR="8.8.8.8")
+        response = middleware(request)
+        assert response.status_code == 403
+
+    def test_post_blocks_unknown_referer(self):
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.post(
+            "/api/test/",
+            HTTP_REFERER="https://evil.com/page",
+            REMOTE_ADDR="8.8.8.8",
+        )
+        response = middleware(request)
+        assert response.status_code == 403
+
+    def test_blocked_response_has_correct_json_body(self):
+        """Blocked responses should return JSON with error and code fields."""
+        import json
+
+        middleware = self._make_middleware()
+        factory = RequestFactory()
+        request = factory.post(
+            "/api/test/",
+            HTTP_ORIGIN="https://evil.com",
+            REMOTE_ADDR="8.8.8.8",
+        )
+        response = middleware(request)
+        assert response.status_code == 403
+        body = json.loads(response.content)
+        assert body["error"] == "Forbidden"
+        assert body["code"] == "invalid_origin"
+
+
+class TestScopedRateLimits:
+    """Tests that every throttle class scope maps to a DEFAULT_THROTTLE_RATES entry."""
+
+    def test_all_throttle_scopes_have_rates(self):
+        """Every ScopedRateThrottle subclass must have a matching rate in settings."""
+        from django.conf import settings
+        from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+
+        from core.throttles import (
+            AICalibrationRateThrottle,
+            AICheckinRateThrottle,
+            AIMotivationRateThrottle,
+            AINotificationTimingRateThrottle,
+            AIPlanRateThrottle,
+            AIRateThrottle,
+            AuthLoginRateThrottle,
+            AuthPasswordRateThrottle,
+            AuthRateThrottle,
+            AuthRegisterRateThrottle,
+            ExportRateThrottle,
+            ReferralRateThrottle,
+            SearchRateThrottle,
+            StorePurchaseRateThrottle,
+            SubscriptionRateThrottle,
+        )
+
+        throttle_classes = [
+            AuthRateThrottle,
+            AuthLoginRateThrottle,
+            AuthRegisterRateThrottle,
+            AuthPasswordRateThrottle,
+            AIRateThrottle,
+            AIPlanRateThrottle,
+            AICalibrationRateThrottle,
+            SearchRateThrottle,
+            ExportRateThrottle,
+            StorePurchaseRateThrottle,
+            SubscriptionRateThrottle,
+            AIMotivationRateThrottle,
+            AICheckinRateThrottle,
+            AINotificationTimingRateThrottle,
+            ReferralRateThrottle,
+        ]
+
+        rates = settings.REST_FRAMEWORK.get("DEFAULT_THROTTLE_RATES", {})
+        for cls in throttle_classes:
+            assert cls.scope in rates, (
+                f"Throttle class {cls.__name__} has scope '{cls.scope}' "
+                f"but no matching entry in DEFAULT_THROTTLE_RATES"
+            )
+
+    def test_auth_views_have_throttle_classes(self):
+        """Auth views must declare explicit throttle_classes."""
+        from core.auth.views import (
+            LoginView,
+            RegisterView,
+            PasswordResetView,
+        )
+
+        assert hasattr(LoginView, "throttle_classes") and LoginView.throttle_classes
+        assert hasattr(RegisterView, "throttle_classes") and RegisterView.throttle_classes
+        assert (
+            hasattr(PasswordResetView, "throttle_classes")
+            and PasswordResetView.throttle_classes
+        )
 
 
 class TestSecurityHeadersMiddleware:

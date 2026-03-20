@@ -94,7 +94,9 @@ AWS_QUERYSTRING_AUTH = False  # Generate direct URLs (not pre-signed)
 AWS_STATIC_LOCATION = "static"
 AWS_MEDIA_LOCATION = "media"
 
-# Use S3 for media files only; static files served by WhiteNoise from container
+# Use S3 for media files only; static files served by WhiteNoise from container.
+# WhiteNoise's CompressedManifestStaticFilesStorage pre-compresses (gzip + brotli)
+# and adds content-hash to filenames for cache-busting (immutable cache headers).
 if AWS_STORAGE_BUCKET_NAME:
     _s3_domain = AWS_S3_CUSTOM_DOMAIN or f"{AWS_STORAGE_BUCKET_NAME}.s3.amazonaws.com"
     STORAGES = {
@@ -105,7 +107,7 @@ if AWS_STORAGE_BUCKET_NAME:
             },
         },
         "staticfiles": {
-            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+            "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
         },
     }
     MEDIA_URL = f"https://{_s3_domain}/{AWS_MEDIA_LOCATION}/"

@@ -648,3 +648,156 @@ class TestCeleryTasks:
 
         assert result["created"] == 0
         assert result["error"] == "dream_not_found"
+
+
+# ---------------------------------------------------------------------------
+# Task Bulk Actions Tests
+# ---------------------------------------------------------------------------
+
+
+class TestTaskBulkActions:
+    """Test bulk task operations (reorder, bulk-complete, bulk-delete, bulk-status)."""
+
+    def test_reorder_tasks(self, authenticated_client, complete_dream_structure):
+        """Test POST /api/dreams/tasks/reorder/ reorders tasks."""
+        goal = complete_dream_structure["goals"][0]
+        tasks = list(
+            complete_dream_structure["tasks"]
+            .filter(goal=goal)
+            .order_by("order")
+        )
+        reversed_ids = [str(t.id) for t in reversed(tasks)]
+
+        response = authenticated_client.post(
+            "/api/dreams/tasks/reorder/",
+            {"goal_id": str(goal.id), "task_ids": reversed_ids},
+            format="json",
+        )
+        assert response.status_code == 200
+        assert response.data["status"] == "ok"
+
+        # Verify the order was reversed
+        from apps.dreams.models import Task
+
+        for i, tid in enumerate(reversed_ids):
+            t = Task.objects.get(id=tid)
+            assert t.order == i
+
+    def test_reorder_missing_params(self, authenticated_client):
+        """Test POST /api/dreams/tasks/reorder/ with missing params."""
+        response = authenticated_client.post(
+            "/api/dreams/tasks/reorder/",
+            {},
+            format="json",
+        )
+        assert response.status_code == 400
+
+    def test_bulk_complete_tasks(self, authenticated_client, complete_dream_structure):
+        """Test POST /api/dreams/tasks/bulk-complete/ completes multiple tasks."""
+        tasks = list(
+            complete_dream_structure["tasks"]
+            .filter(status="pending")
+            .order_by("order")[:2]
+        )
+        task_ids = [str(t.id) for t in tasks]
+
+        response = authenticated_client.post(
+            "/api/dreams/tasks/bulk-complete/",
+            {"task_ids": task_ids},
+            format="json",
+        )
+        assert response.status_code == 200
+        assert response.data["completed_count"] == 2
+
+        # Verify tasks are completed
+        from apps.dreams.models import Task
+
+        for tid in task_ids:
+            t = Task.objects.get(id=tid)
+            assert t.status == "completed"
+
+    def test_bulk_complete_empty_ids(self, authenticated_client):
+        """Test POST /api/dreams/tasks/bulk-complete/ with empty list."""
+        response = authenticated_client.post(
+            "/api/dreams/tasks/bulk-complete/",
+            {"task_ids": []},
+            format="json",
+        )
+        assert response.status_code == 400
+
+    def test_bulk_delete_tasks(self, authenticated_client, complete_dream_structure):
+        """Test POST /api/dreams/tasks/bulk-delete/ deletes multiple tasks."""
+        tasks = list(
+            complete_dream_structure["tasks"]
+            .filter(status="pending")
+            .order_by("order")[:2]
+        )
+        task_ids = [str(t.id) for t in tasks]
+
+        response = authenticated_client.post(
+            "/api/dreams/tasks/bulk-delete/",
+            {"task_ids": task_ids},
+            format="json",
+        )
+        assert response.status_code == 200
+        assert response.data["deleted_count"] == 2
+
+        # Verify tasks are deleted
+        from apps.dreams.models import Task
+
+        for tid in task_ids:
+            assert not Task.objects.filter(id=tid).exists()
+
+    def test_bulk_status_update(self, authenticated_client, complete_dream_structure):
+        """Test POST /api/dreams/tasks/bulk-status/ updates task status."""
+        tasks = list(
+            complete_dream_structure["tasks"]
+            .filter(status="pending")
+            .order_by("order")[:2]
+        )
+        task_ids = [str(t.id) for t in tasks]
+
+        response = authenticated_client.post(
+            "/api/dreams/tasks/bulk-status/",
+            {"task_ids": task_ids, "status": "completed"},
+            format="json",
+        )
+        assert response.status_code == 200
+        assert response.data["updated_count"] == 2
+        assert response.data["new_status"] == "completed"
+
+    def test_bulk_status_invalid_status(self, authenticated_client, complete_dream_structure):
+        """Test POST /api/dreams/tasks/bulk-status/ rejects invalid status."""
+        tasks = list(
+            complete_dream_structure["tasks"]
+            .filter(status="pending")
+            .order_by("order")[:1]
+        )
+        task_ids = [str(t.id) for t in tasks]
+
+        response = authenticated_client.post(
+            "/api/dreams/tasks/bulk-status/",
+            {"task_ids": task_ids, "status": "invalid"},
+            format="json",
+        )
+        assert response.status_code == 400
+
+    def test_bulk_operations_cross_user_protection(
+        self, second_client, complete_dream_structure
+    ):
+        """Test bulk operations don't affect another user's tasks."""
+        tasks = list(
+            complete_dream_structure["tasks"]
+            .filter(status="pending")
+            .order_by("order")[:2]
+        )
+        task_ids = [str(t.id) for t in tasks]
+
+        # Try to bulk-complete with second_client (not the owner)
+        response = second_client.post(
+            "/api/dreams/tasks/bulk-complete/",
+            {"task_ids": task_ids},
+            format="json",
+        )
+        assert response.status_code == 200
+        assert response.data["completed_count"] == 0  # zero because not their tasks

@@ -252,3 +252,227 @@ class TestUserViewSet:
         """Test unauthenticated access is denied"""
         response = api_client.get("/api/users/me/")
         assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+# ---------------------------------------------------------------------------
+# Streak Service Tests
+# ---------------------------------------------------------------------------
+
+
+class TestStreakService:
+    """Test StreakService logic."""
+
+    def test_xp_multiplier_tiers(self):
+        """Test XP multiplier returns correct values per streak tier."""
+        from apps.users.streak_service import StreakService
+
+        assert StreakService.get_xp_multiplier(0) == 1.0
+        assert StreakService.get_xp_multiplier(6) == 1.0
+        assert StreakService.get_xp_multiplier(7) == 1.5
+        assert StreakService.get_xp_multiplier(29) == 1.5
+        assert StreakService.get_xp_multiplier(30) == 2.0
+        assert StreakService.get_xp_multiplier(99) == 2.0
+        assert StreakService.get_xp_multiplier(100) == 3.0
+        assert StreakService.get_xp_multiplier(500) == 3.0
+
+    def test_record_activity_starts_streak(self, user):
+        """Test recording first activity starts a streak of 1."""
+        from apps.users.streak_service import StreakService
+
+        assert user.streak_days == 0
+        assert user.streak_updated_at is None
+
+        StreakService.record_activity(user, "task_completion")
+
+        user.refresh_from_db()
+        assert user.streak_days == 1
+        assert user.streak_updated_at is not None
+
+    def test_record_activity_consecutive_day_increments(self, user):
+        """Test recording activity on consecutive days increments streak."""
+        from datetime import date, timedelta
+
+        from apps.users.streak_service import StreakService
+
+        yesterday = date.today() - timedelta(days=1)
+        user.streak_days = 5
+        user.streak_updated_at = yesterday
+        user.save(update_fields=["streak_days", "streak_updated_at"])
+
+        StreakService.record_activity(user, "task_completion")
+
+        user.refresh_from_db()
+        assert user.streak_days == 6
+
+    def test_record_activity_gap_resets_streak(self, user):
+        """Test recording activity after a 2+ day gap resets streak to 1."""
+        from datetime import date, timedelta
+
+        from apps.users.streak_service import StreakService
+
+        three_days_ago = date.today() - timedelta(days=3)
+        user.streak_days = 10
+        user.streak_updated_at = three_days_ago
+        user.save(update_fields=["streak_days", "streak_updated_at"])
+
+        StreakService.record_activity(user, "check_in")
+
+        user.refresh_from_db()
+        assert user.streak_days == 1
+
+    def test_record_activity_idempotent_same_day(self, user):
+        """Test recording activity twice on the same day doesn't double-increment."""
+        from apps.users.streak_service import StreakService
+
+        StreakService.record_activity(user, "task_completion")
+        user.refresh_from_db()
+        assert user.streak_days == 1
+
+        StreakService.record_activity(user, "focus_timer")
+        user.refresh_from_db()
+        assert user.streak_days == 1  # should still be 1
+
+    def test_record_activity_updates_longest_streak(self, user):
+        """Test that longest_streak is updated when surpassed."""
+        from datetime import date, timedelta
+
+        from apps.users.streak_service import StreakService
+
+        yesterday = date.today() - timedelta(days=1)
+        user.streak_days = 5
+        user.longest_streak = 5
+        user.streak_updated_at = yesterday
+        user.save(
+            update_fields=["streak_days", "longest_streak", "streak_updated_at"]
+        )
+
+        StreakService.record_activity(user, "task_completion")
+
+        user.refresh_from_db()
+        assert user.streak_days == 6
+        assert user.longest_streak == 6
+
+    def test_streak_freeze_requires_premium(self, user):
+        """Test streak freeze is rejected for free users."""
+        from apps.users.streak_service import StreakService
+
+        user.streak_days = 5
+        user.save(update_fields=["streak_days"])
+
+        result = StreakService.use_streak_freeze(user)
+        assert result["success"] is False
+        assert "premium" in result["message"].lower()
+
+    def test_streak_freeze_works_for_premium(self, premium_user):
+        """Test streak freeze works for premium users."""
+        from apps.users.streak_service import StreakService
+
+        premium_user.streak_days = 5
+        premium_user.save(update_fields=["streak_days"])
+
+        GamificationProfile.objects.get_or_create(
+            user=premium_user, defaults={"streak_jokers": 3}
+        )
+
+        result = StreakService.use_streak_freeze(premium_user)
+        assert result["success"] is True
+        assert "freeze_count" in result
+
+    def test_streak_freeze_rejected_zero_streak(self, premium_user):
+        """Test streak freeze is rejected when streak is 0."""
+        from apps.users.streak_service import StreakService
+
+        premium_user.streak_days = 0
+        premium_user.save(update_fields=["streak_days"])
+
+        result = StreakService.use_streak_freeze(premium_user)
+        assert result["success"] is False
+        assert "no active streak" in result["message"].lower()
+
+    def test_streak_summary(self, user):
+        """Test get_streak_summary returns correct structure."""
+        from apps.users.streak_service import StreakService
+
+        user.streak_days = 10
+        user.longest_streak = 15
+        user.save(update_fields=["streak_days", "longest_streak"])
+
+        summary = StreakService.get_streak_summary(user)
+
+        assert summary["current_streak"] == 10
+        assert summary["longest_streak"] == 15
+        assert summary["xp_multiplier"] == 1.5
+        assert summary["next_milestone"] == 14
+        assert summary["milestones"] == [7, 14, 30, 60, 90, 180, 365]
+
+    def test_next_milestone(self):
+        """Test _next_milestone returns correct next milestone."""
+        from apps.users.streak_service import StreakService
+
+        assert StreakService._next_milestone(0) == 7
+        assert StreakService._next_milestone(7) == 14
+        assert StreakService._next_milestone(14) == 30
+        assert StreakService._next_milestone(365) is None
+
+    def test_reset_broken_streaks(self, user):
+        """Test reset_broken_streaks resets overdue streaks."""
+        from datetime import date, timedelta
+
+        from apps.users.streak_service import StreakService
+
+        # Set streak_updated_at to 3 days ago (broken)
+        three_days_ago = date.today() - timedelta(days=3)
+        user.streak_days = 10
+        user.streak_updated_at = three_days_ago
+        user.save(update_fields=["streak_days", "streak_updated_at"])
+
+        result = StreakService.reset_broken_streaks()
+        assert result["reset"] >= 1
+
+        user.refresh_from_db()
+        assert user.streak_days == 0
+
+    def test_calendar_heatmap(self, user):
+        """Test get_calendar_heatmap returns correct structure."""
+        from apps.users.streak_service import StreakService
+
+        heatmap = StreakService.get_calendar_heatmap(user, days=7)
+        assert len(heatmap) == 7
+        for entry in heatmap:
+            assert "date" in entry
+            assert "count" in entry
+            assert "level" in entry
+
+
+class TestStreakEndpoints:
+    """Test streak API endpoints."""
+
+    def test_get_streak_details(self, authenticated_client):
+        """Test GET /api/users/streak-details/"""
+        response = authenticated_client.get("/api/users/streak-details/")
+        assert response.status_code == status.HTTP_200_OK
+        assert "current_streak" in response.data
+        assert "longest_streak" in response.data
+        assert "streak_history" in response.data
+        assert "freeze_count" in response.data
+
+    def test_get_streaks(self, authenticated_client):
+        """Test GET /api/users/streaks/"""
+        response = authenticated_client.get("/api/users/streaks/")
+        assert response.status_code == status.HTTP_200_OK
+        assert "current_streak" in response.data
+        assert "xp_multiplier" in response.data
+        assert "milestones" in response.data
+        assert "streak_history" in response.data
+
+    def test_get_streaks_calendar(self, authenticated_client):
+        """Test GET /api/users/streaks/calendar/"""
+        response = authenticated_client.get("/api/users/streaks/calendar/?days=7")
+        assert response.status_code == status.HTTP_200_OK
+        assert "heatmap" in response.data
+        assert len(response.data["heatmap"]) == 7
+
+    def test_streak_freeze_unauthorized(self, authenticated_client):
+        """Test POST /api/users/streaks/freeze/ rejected for free user."""
+        response = authenticated_client.post("/api/users/streaks/freeze/")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST

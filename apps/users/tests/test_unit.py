@@ -1252,7 +1252,8 @@ class TestCoreMiddleware:
         request = factory.get("/api/test/", HTTP_X_CLIENT_PLATFORM="native")
         assert mw(request).status_code == 200
 
-    def test_origin_validation_blocked(self):
+    def test_origin_validation_blocked_on_post(self):
+        """Mutating POST with invalid origin is blocked."""
         from django.http import HttpResponse
         from django.test import RequestFactory
 
@@ -1260,29 +1261,15 @@ class TestCoreMiddleware:
 
         mw = OriginValidationMiddleware(get_response=lambda r: HttpResponse("OK"))
         factory = RequestFactory()
-        request = factory.get(
+        request = factory.post(
             "/api/test/",
             HTTP_ORIGIN="https://evil.com",
             REMOTE_ADDR="8.8.8.8",
         )
         assert mw(request).status_code == 403
 
-    def test_origin_validation_valid_referer(self):
-        from django.http import HttpResponse
-        from django.test import RequestFactory
-
-        from core.middleware import OriginValidationMiddleware
-
-        mw = OriginValidationMiddleware(get_response=lambda r: HttpResponse("OK"))
-        factory = RequestFactory()
-        request = factory.get(
-            "/api/test/",
-            HTTP_REFERER="https://stepora.app/page",
-            REMOTE_ADDR="8.8.8.8",
-        )
-        assert mw(request).status_code == 200
-
-    def test_origin_validation_no_origin_no_referer(self):
+    def test_origin_validation_get_passes_without_origin(self):
+        """Safe GET method passes without origin validation."""
         from django.http import HttpResponse
         from django.test import RequestFactory
 
@@ -1291,6 +1278,34 @@ class TestCoreMiddleware:
         mw = OriginValidationMiddleware(get_response=lambda r: HttpResponse("OK"))
         factory = RequestFactory()
         request = factory.get("/api/test/", REMOTE_ADDR="8.8.8.8")
+        assert mw(request).status_code == 200
+
+    def test_origin_validation_valid_referer_on_post(self):
+        """Mutating POST with valid referer passes."""
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+
+        from core.middleware import OriginValidationMiddleware
+
+        mw = OriginValidationMiddleware(get_response=lambda r: HttpResponse("OK"))
+        factory = RequestFactory()
+        request = factory.post(
+            "/api/test/",
+            HTTP_REFERER="https://stepora.app/page",
+            REMOTE_ADDR="8.8.8.8",
+        )
+        assert mw(request).status_code == 200
+
+    def test_origin_validation_no_origin_no_referer_on_post(self):
+        """Mutating POST with no origin/referer is blocked."""
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+
+        from core.middleware import OriginValidationMiddleware
+
+        mw = OriginValidationMiddleware(get_response=lambda r: HttpResponse("OK"))
+        factory = RequestFactory()
+        request = factory.post("/api/test/", REMOTE_ADDR="8.8.8.8")
         assert mw(request).status_code == 403
 
     def test_security_headers(self):

@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -270,6 +271,142 @@ class ChatConversationViewSet(viewsets.ReadOnlyModelViewSet):
         message.is_liked = not message.is_liked
         message.save(update_fields=["is_liked"])
         return Response(ChatMessageSerializer(message).data)
+
+    @extend_schema(
+        summary="Send voice message",
+        description="Upload a voice message to a chat conversation.",
+        tags=["Chat"],
+        request=None,
+        responses={
+            201: ChatMessageSerializer,
+            400: OpenApiResponse(description="Validation error."),
+        },
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="send-voice",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def send_voice(self, request, pk=None):
+        """Upload a voice message to a chat conversation."""
+        conversation = self.get_object()
+        audio = request.FILES.get("audio")
+        if not audio:
+            return Response(
+                {"error": _("Audio file is required.")},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        duration = request.data.get("duration")
+        duration_int = None
+        if duration:
+            try:
+                duration_int = int(duration)
+            except (ValueError, TypeError):
+                pass
+
+        # Save audio to default storage
+        from django.core.files.storage import default_storage
+
+        path = default_storage.save(f"chat/voice/{audio.name}", audio)
+        audio_url = default_storage.url(path)
+
+        msg = ChatMessage.objects.create(
+            conversation=conversation,
+            role="user",
+            content="[Voice message]",
+            audio_url=audio_url,
+            audio_duration=duration_int,
+            metadata={"sender_id": str(request.user.id)},
+        )
+        conversation.total_messages = (conversation.total_messages or 0) + 1
+        conversation.save(update_fields=["total_messages", "updated_at"])
+
+        # Broadcast via WebSocket
+        try:
+            from asgiref.sync import async_to_sync
+            from channels.layers import get_channel_layer
+
+            channel_layer = get_channel_layer()
+            room = f"buddy_chat_{conversation.buddy_pairing_id}" if conversation.buddy_pairing_id else f"chat_{conversation.id}"
+            async_to_sync(channel_layer.group_send)(
+                room,
+                {
+                    "type": "chat_message",
+                    "message": {
+                        "id": str(msg.id),
+                        "role": "user",
+                        "content": "[Voice message]",
+                        "sender_id": str(request.user.id),
+                        "audio_url": audio_url,
+                        "audio_duration": duration_int,
+                        "created_at": msg.created_at.isoformat(),
+                    },
+                },
+            )
+        except Exception:
+            logger.debug("WebSocket broadcast failed", exc_info=True)
+
+        return Response(ChatMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        summary="Search messages",
+        description="Search messages in a conversation by text content.",
+        tags=["Chat"],
+        responses={200: ChatMessageSerializer(many=True)},
+    )
+    @action(detail=True, methods=["get"])
+    def search(self, request, pk=None):
+        """Search messages in a chat conversation."""
+        conversation = self.get_object()
+        query = request.query_params.get("q", "").strip()
+        if not query:
+            return Response([])
+
+        # For encrypted fields we cannot use __icontains in the DB.
+        # Load messages and filter in Python.
+        messages = list(conversation.messages.all().order_by("-created_at")[:500])
+        results = [m for m in messages if query.lower() in m.content.lower()]
+
+        serializer = ChatMessageSerializer(results[:50], many=True)
+        return Response(serializer.data)
+
+    @extend_schema(
+        summary="Summarize voice message",
+        description="Request AI summarization of a voice message. Returns 501 if not available.",
+        tags=["Chat"],
+        responses={
+            200: dict,
+            404: OpenApiResponse(description="Message not found."),
+            501: OpenApiResponse(description="AI summarization not available."),
+        },
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path=r"summarize-voice/(?P<message_id>[0-9a-f-]+)",
+    )
+    def summarize_voice(self, request, pk=None, message_id=None):
+        """Summarize a voice message (placeholder - not yet integrated with AI)."""
+        conversation = self.get_object()
+        try:
+            message = conversation.messages.get(id=message_id)
+        except ChatMessage.DoesNotExist:
+            return Response(
+                {"error": _("Message not found.")}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        if not message.audio_url:
+            return Response(
+                {"error": _("This message has no audio.")},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {"detail": _("Voice summarization is not yet available.")},
+            status=status.HTTP_501_NOT_IMPLEMENTED,
+        )
 
     @extend_schema(
         summary="Mark conversation as read",
