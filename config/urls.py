@@ -24,6 +24,10 @@ api_v1_patterns = [
     # API endpoints
     path("users/", include("apps.users.urls")),
     path("dreams/", include("apps.dreams.urls")),
+    path("plans/", include("apps.plans.urls")),
+    path("gamification/", include("apps.gamification.urls")),
+    path("friends/", include("apps.friends.urls")),
+    path("referrals/", include("apps.referrals.urls")),
     path("conversations/", include("apps.conversations.urls")),
     path("calendar/", include("apps.calendar.urls")),
     path("notifications/", include("apps.notifications.urls")),

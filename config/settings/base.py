@@ -60,7 +60,11 @@ INSTALLED_APPS = [
     "apps.search",
     # Local apps
     "apps.users",
+    "apps.gamification",
     "apps.dreams",
+    "apps.plans",
+    "apps.friends",
+    "apps.referrals",
     "apps.chat",
     "apps.conversations",
     "apps.notifications",
