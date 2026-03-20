@@ -23,7 +23,7 @@ from .models import (
     CirclePost,
     PollOption,
     PollVote,
-    PostReaction,
+    CirclePostReaction,
 )
 
 
@@ -630,7 +630,7 @@ class CircleUpdateSerializer(serializers.ModelSerializer):
         return sanitize_text(value)
 
 
-class PostReactionSerializer(serializers.Serializer):
+class CirclePostReactionSerializer(serializers.Serializer):
     """Serializer for reacting to a post."""
 
     reaction_type = serializers.ChoiceField(
@@ -638,7 +638,7 @@ class PostReactionSerializer(serializers.Serializer):
     )
 
 
-class PostReactionDisplaySerializer(serializers.ModelSerializer):
+class CirclePostReactionDisplaySerializer(serializers.ModelSerializer):
     """Serializer for displaying reactions on a post."""
 
     username = serializers.CharField(
@@ -648,7 +648,7 @@ class PostReactionDisplaySerializer(serializers.ModelSerializer):
     )
 
     class Meta:
-        model = PostReaction
+        model = CirclePostReaction
         fields = ["id", "user", "username", "reaction_type", "created_at"]
         read_only_fields = fields
         extra_kwargs = {

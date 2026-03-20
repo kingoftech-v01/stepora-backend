@@ -201,6 +201,10 @@ app.conf.task_routes = {
     "core.auth.tasks.*": {"queue": "notifications"},
     "apps.notifications.tasks.*": {"queue": "notifications"},
     "apps.dreams.tasks.*": {"queue": "dreams"},
+    "apps.plans.tasks.*": {"queue": "dreams"},  # reuse dreams queue
+    "apps.gamification.tasks.*": {"queue": "notifications"},  # lightweight
+    "apps.friends.tasks.*": {"queue": "social"},
+    "apps.referrals.tasks.*": {"queue": "notifications"},
     "apps.social.tasks.*": {"queue": "social"},
     "apps.buddies.tasks.*": {"queue": "social"},
     "apps.leagues.tasks.*": {"queue": "social"},

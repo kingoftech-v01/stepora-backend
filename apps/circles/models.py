@@ -327,7 +327,7 @@ class CircleChallenge(models.Model):
         )
 
 
-class PostReaction(models.Model):
+class CirclePostReaction(models.Model):
     """
     Represents a reaction to a circle post.
 

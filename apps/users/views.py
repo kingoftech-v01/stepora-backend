@@ -234,22 +234,6 @@ class UserViewSet(viewsets.ModelViewSet):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     @extend_schema(
-        summary="Get gamification profile",
-        description="Get the current user's gamification profile with XP and levels",
-        tags=["Users"],
-        responses={
-            200: GamificationProfileSerializer,
-            404: OpenApiResponse(description="Resource not found."),
-        },
-    )
-    @action(detail=False, methods=["get"])
-    def gamification(self, request):
-        """Get gamification profile."""
-        profile, created = GamificationProfile.objects.get_or_create(user=request.user)
-        serializer = GamificationProfileSerializer(profile)
-        return Response(serializer.data)
-
-    @extend_schema(
         summary="Get AI usage",
         description="Get the current user's AI usage quotas for today",
         tags=["Users"],

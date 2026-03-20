@@ -13,7 +13,7 @@ from apps.circles.models import (
     CircleChallenge,
     CircleMembership,
     CirclePost,
-    PostReaction,
+    CirclePostReaction,
 )
 from apps.users.models import User
 
@@ -241,15 +241,15 @@ class TestCircleChallengeModel:
             assert challenge.challenge_type == code
 
 
-# ── PostReaction model ────────────────────────────────────────────────
+# ── CirclePostReaction model ────────────────────────────────────────────────
 
 
-class TestPostReactionModel:
-    """Tests for the PostReaction model."""
+class TestCirclePostReactionModel:
+    """Tests for the CirclePostReaction model."""
 
     def test_create_reaction(self, test_post, circle_user):
-        """PostReaction can be created."""
-        reaction = PostReaction.objects.create(
+        """CirclePostReaction can be created."""
+        reaction = CirclePostReaction.objects.create(
             post=test_post,
             user=circle_user,
             reaction_type="fire",
@@ -258,11 +258,11 @@ class TestPostReactionModel:
 
     def test_unique_reaction_per_user_per_post(self, test_post, circle_user):
         """A user can only react once per post."""
-        PostReaction.objects.create(
+        CirclePostReaction.objects.create(
             post=test_post, user=circle_user, reaction_type="fire"
         )
         with pytest.raises(IntegrityError):
-            PostReaction.objects.create(
+            CirclePostReaction.objects.create(
                 post=test_post, user=circle_user, reaction_type="heart"
             )
 

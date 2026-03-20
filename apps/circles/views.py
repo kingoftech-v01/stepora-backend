@@ -40,7 +40,7 @@ from .models import (
     CirclePost,
     PollOption,
     PollVote,
-    PostReaction,
+    CirclePostReaction,
 )
 from .serializers import (
     ChallengeProgressCreateSerializer,
@@ -60,7 +60,7 @@ from .serializers import (
     DirectInviteSerializer,
     MemberRoleSerializer,
     PollVoteInputSerializer,
-    PostReactionSerializer,
+    CirclePostReactionSerializer,
 )
 
 logger = logging.getLogger(__name__)
@@ -684,7 +684,7 @@ class CircleViewSet(viewsets.ModelViewSet):
     @extend_schema(
         summary="React to a post",
         description="Add or update a reaction on a circle post.",
-        request=PostReactionSerializer,
+        request=CirclePostReactionSerializer,
         responses={
             200: OpenApiResponse(description="Reaction updated."),
             201: OpenApiResponse(description="Reaction added."),
@@ -716,10 +716,10 @@ class CircleViewSet(viewsets.ModelViewSet):
                 {"error": _("Post not found.")}, status=status.HTTP_404_NOT_FOUND
             )
 
-        serializer = PostReactionSerializer(data=request.data)
+        serializer = CirclePostReactionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        reaction, created = PostReaction.objects.update_or_create(
+        reaction, created = CirclePostReaction.objects.update_or_create(
             post=post,
             user=request.user,
             defaults={"reaction_type": serializer.validated_data["reaction_type"]},
@@ -765,7 +765,7 @@ class CircleViewSet(viewsets.ModelViewSet):
                 {"error": _("Post not found.")}, status=status.HTTP_404_NOT_FOUND
             )
 
-        deleted_count, _detail = PostReaction.objects.filter(
+        deleted_count, _detail = CirclePostReaction.objects.filter(
             post=post, user=request.user
         ).delete()
 

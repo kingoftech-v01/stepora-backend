@@ -19,7 +19,7 @@ from apps.circles.models import (
     CircleInvitation,
     CircleMembership,
     CirclePost,
-    PostReaction,
+    CirclePostReaction,
 )
 from apps.users.models import User
 
@@ -396,11 +396,11 @@ class TestCircleChallengeModel:
         assert CircleChallenge.objects.filter(id=challenge.id).count() == 0
 
 
-class TestPostReactionModel:
-    """Tests for the PostReaction model."""
+class TestCirclePostReactionModel:
+    """Tests for the CirclePostReaction model."""
 
     def test_str(self, post, user):
-        r = PostReaction.objects.create(post=post, user=user, reaction_type="fire")
+        r = CirclePostReaction.objects.create(post=post, user=user, reaction_type="fire")
         assert "Test User" in str(r)
         assert "fire" in str(r)
 
@@ -408,22 +408,22 @@ class TestPostReactionModel:
         no_name_user = User.objects.create_user(
             email="noname3@example.com", password="testpassword123", display_name=""
         )
-        r = PostReaction.objects.create(
+        r = CirclePostReaction.objects.create(
             post=post, user=no_name_user, reaction_type="heart"
         )
         assert "noname3@example.com" in str(r)
 
     def test_unique_together(self, post, user):
-        PostReaction.objects.create(post=post, user=user, reaction_type="fire")
+        CirclePostReaction.objects.create(post=post, user=user, reaction_type="fire")
         from django.db import IntegrityError
 
         with pytest.raises(IntegrityError):
-            PostReaction.objects.create(post=post, user=user, reaction_type="heart")
+            CirclePostReaction.objects.create(post=post, user=user, reaction_type="heart")
 
     def test_cascade_delete_post(self, post, user):
-        PostReaction.objects.create(post=post, user=user, reaction_type="clap")
+        CirclePostReaction.objects.create(post=post, user=user, reaction_type="clap")
         post.delete()
-        assert PostReaction.objects.filter(user=user).count() == 0
+        assert CirclePostReaction.objects.filter(user=user).count() == 0
 
     def test_reaction_types(self, post, user, other_user, third_user):
         u4 = User.objects.create_user(email="u4@example.com", password="test123")
@@ -431,8 +431,8 @@ class TestPostReactionModel:
             ["thumbs_up", "fire", "clap", "heart"],
             [user, other_user, third_user, u4],
         ):
-            PostReaction.objects.create(post=post, user=u, reaction_type=rt)
-        assert PostReaction.objects.filter(post=post).count() == 4
+            CirclePostReaction.objects.create(post=post, user=u, reaction_type=rt)
+        assert CirclePostReaction.objects.filter(post=post).count() == 4
 
 
 class TestCircleInvitationModel:
@@ -892,14 +892,14 @@ class TestReactToPostView:
         url = f"{BASE_URL}{circle.id}/posts/{post.id}/react/"
         resp = authenticated_client.post(url, {"reaction_type": "fire"}, format="json")
         assert resp.status_code == status.HTTP_201_CREATED
-        assert PostReaction.objects.filter(post=post, user=circle.creator).exists()
+        assert CirclePostReaction.objects.filter(post=post, user=circle.creator).exists()
 
     def test_update_reaction(self, authenticated_client, circle, post, user):
-        PostReaction.objects.create(post=post, user=user, reaction_type="fire")
+        CirclePostReaction.objects.create(post=post, user=user, reaction_type="fire")
         url = f"{BASE_URL}{circle.id}/posts/{post.id}/react/"
         resp = authenticated_client.post(url, {"reaction_type": "heart"}, format="json")
         assert resp.status_code == status.HTTP_200_OK
-        r = PostReaction.objects.get(post=post, user=user)
+        r = CirclePostReaction.objects.get(post=post, user=user)
         assert r.reaction_type == "heart"
 
     def test_react_non_member(self, api_client, circle, post, other_user):
@@ -927,11 +927,11 @@ class TestUnreactToPostView:
     """Tests for removing reactions."""
 
     def test_unreact(self, authenticated_client, circle, post, user):
-        PostReaction.objects.create(post=post, user=user, reaction_type="fire")
+        CirclePostReaction.objects.create(post=post, user=user, reaction_type="fire")
         url = f"{BASE_URL}{circle.id}/posts/{post.id}/unreact/"
         resp = authenticated_client.delete(url)
         assert resp.status_code == status.HTTP_200_OK
-        assert PostReaction.objects.filter(post=post, user=user).count() == 0
+        assert CirclePostReaction.objects.filter(post=post, user=user).count() == 0
 
     def test_unreact_no_reaction(self, authenticated_client, circle, post):
         url = f"{BASE_URL}{circle.id}/posts/{post.id}/unreact/"
@@ -1574,8 +1574,8 @@ class TestCirclePostSerializer:
         self, authenticated_client, circle, post, user, other_user
     ):
         CircleMembership.objects.create(circle=circle, user=other_user, role="member")
-        PostReaction.objects.create(post=post, user=user, reaction_type="fire")
-        PostReaction.objects.create(post=post, user=other_user, reaction_type="fire")
+        CirclePostReaction.objects.create(post=post, user=user, reaction_type="fire")
+        CirclePostReaction.objects.create(post=post, user=other_user, reaction_type="fire")
         url = f"{BASE_URL}{circle.id}/feed/"
         resp = authenticated_client.get(url)
         feed_post = resp.data["feed"][0]

@@ -20,7 +20,7 @@ from .models import (
     CirclePost,
     PollOption,
     PollVote,
-    PostReaction,
+    CirclePostReaction,
 )
 
 
@@ -170,9 +170,9 @@ class CircleChallengeAdmin(admin.ModelAdmin):
     participant_count.short_description = "Participants"
 
 
-@admin.register(PostReaction)
-class PostReactionAdmin(admin.ModelAdmin):
-    """Admin interface for PostReaction model."""
+@admin.register(CirclePostReaction)
+class CirclePostReactionAdmin(admin.ModelAdmin):
+    """Admin interface for CirclePostReaction model."""
 
     list_display = ["user", "post", "reaction_type", "created_at"]
     list_filter = ["reaction_type", "created_at"]
