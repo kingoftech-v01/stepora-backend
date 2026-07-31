@@ -1,8 +1,11 @@
 """
-League routing — removed.
-
-League standings are updated via Celery Beat (4x/day).
-No WebSocket consumer needed.
+WebSocket URL routing for Leagues app.
 """
 
-websocket_urlpatterns = []
+from django.urls import re_path
+
+from . import consumers
+
+websocket_urlpatterns = [
+    re_path(r"ws/league/$", consumers.LeagueConsumer.as_asgi()),
+]

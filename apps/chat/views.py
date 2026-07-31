@@ -48,12 +48,15 @@ class FeatureFlagMixin:
             self._feature_disabled = True
 
     def dispatch(self, request, *args, **kwargs):
-        # Check flag before full dispatch to avoid exception logging
+        # Check flag before full dispatch to avoid exception logging.
+        # Return a plain Django JsonResponse so we bypass DRF's content
+        # negotiation (which hasn't run yet at this point) — avoids
+        # "accepted_renderer not set on Response" AssertionError.
         flag_name = self.feature_flag
         if flag_name and not getattr(django_settings, flag_name, False):
-            from rest_framework.response import Response
+            from django.http import JsonResponse
 
-            return Response(
+            return JsonResponse(
                 {"detail": str(_("This feature is coming soon.")), "code": "coming_soon"},
                 status=501,
             )

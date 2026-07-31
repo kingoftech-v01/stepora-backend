@@ -550,7 +550,7 @@ GOOGLE_CALENDAR_REDIRECT_URI = os.getenv(
 # SimpleJWT Configuration
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=30),
     # ROTATE_REFRESH_TOKENS disabled to fix logout-on-refresh race condition:
     # When rotation is ON, the old token is blacklisted immediately. If the browser
     # refreshes (F5) before the Set-Cookie with the new token is applied, the user

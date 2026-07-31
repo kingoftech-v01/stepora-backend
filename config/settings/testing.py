@@ -2,6 +2,12 @@
 Testing settings
 """
 
+import os
+
+# Disable Sentry before importing base settings — prevents test errors
+# (e.g. DisallowedHost: testserver) from leaking to production Sentry.
+os.environ.pop("SENTRY_DSN", None)
+
 from .base import *
 
 DEBUG = True
@@ -93,3 +99,11 @@ REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {
     "public": "10000/minute",
     "sync": "10000/minute",
 }
+
+# Explicitly disable Sentry SDK if it was initialized (belt-and-suspenders)
+try:
+    import sentry_sdk
+
+    sentry_sdk.init(dsn="")  # Empty DSN disables Sentry
+except ImportError:
+    pass

@@ -575,17 +575,30 @@ def check_inactive_users(self):
                     )
                     continue
 
-                # Generate personalized rescue message with AI and sanitize
-                raw_rescue = ai_service.generate_rescue_message(user)
-                rescue_message = sanitize_text(raw_rescue)[:500]
-
-                # Increment usage counter
-                tracker.increment(user, "ai_background")
-
                 # Get user's most recent dream for context
                 recent_dream = (
                     user.dreams.filter(status="active").order_by("-updated_at").first()
                 )
+
+                # Calculate days inactive
+                days_inactive = (
+                    (timezone.now() - user.last_activity).days
+                    if user.last_activity
+                    else 3
+                )
+
+                # Generate personalized rescue message with AI and sanitize
+                raw_rescue = ai_service.generate_rescue_message(
+                    user_name=user.first_name or user.username,
+                    days_inactive=days_inactive,
+                    last_goal_title=(
+                        recent_dream.title if recent_dream else "your goal"
+                    ),
+                )
+                rescue_message = sanitize_text(raw_rescue)[:500]
+
+                # Increment usage counter
+                tracker.increment(user, "ai_background")
 
                 # Create rescue notification
                 NotificationService.create(

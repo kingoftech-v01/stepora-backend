@@ -38,7 +38,8 @@ def agora_rtm_token(request):
 
     from agora_token_builder.RtmTokenBuilder import Role_Rtm_User, RtmTokenBuilder
 
-    user_account = str(request.user.id)
+    # Agora RTM UIDs must be alphanumeric (no hyphens) — strip UUID dashes
+    user_account = str(request.user.id).replace("-", "")
     expiration_seconds = 86400  # 24 hours
 
     token = RtmTokenBuilder.buildToken(
@@ -133,7 +134,8 @@ def agora_rtc_token(request):
 
     from agora_token_builder.RtcTokenBuilder import Role_Publisher, RtcTokenBuilder
 
-    uid = str(request.user.id)
+    # Agora UIDs must be alphanumeric — strip UUID dashes
+    uid = str(request.user.id).replace("-", "")
     expiration_seconds = 3600  # 1 hour
     current_timestamp = int(time.time())
     privilege_expired_ts = current_timestamp + expiration_seconds
